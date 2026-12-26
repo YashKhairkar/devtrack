@@ -188,18 +188,21 @@ describe("errorHandler", () => {
     assert.equal(res.payload.error.code, "INVALID_ID");
   });
 
-  it("hides internal error message when NODE_ENV=production", () => {
+  it("hides internal error message when NODE_ENV=production", (t) => {
+    const log = t.mock.method(console, "error", () => {});
     const previous = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
     try {
       const res = createMockRes();
       errorHandler(new Error("sensitive db password"), {}, res, () => {});
+      assert.equal(log.mock.callCount(), 1);
       assert.equal(res.statusCode, 500);
       assert.equal(res.payload.error.code, "INTERNAL_ERROR");
       assert.equal(res.payload.error.message, "Internal server error");
       assert.deepEqual(res.payload.error.details, []);
     } finally {
-      process.env.NODE_ENV = previous;
+      if (previous === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous;
     }
   });
 });

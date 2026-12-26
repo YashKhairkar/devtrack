@@ -2,15 +2,15 @@
 
 ## 1. System Overview
 
-DevTrack follows a straightforward three-tier MERN architecture: a **React** single-page application communicating over JSON REST APIs with a **Node.js / Express** backend, which persists data in **MongoDB** via **Mongoose**.
+The React client sends JSON requests to Express. An issue controller validates each request and delegates data access to the issue service. Mongoose connects the service to MongoDB. The test suite runs a separate instance of the Express app.
 
 ```mermaid
 flowchart LR
-    User["Developer Browser\n(Desktop / Mobile)"] --> Client["React SPA (Vite)\nDashboard • Kanban • List"]
-    Client -->|HTTP JSON /api/*| Server["Express API (Node.js)\nRoutes → Controllers → Services"]
-    Server --> DB[("MongoDB\nissues collection")]
-    Tests["Automated API Tests\n(node:test + supertest)"] -->|HTTP JSON /api/*| Server
-    Tests -.-> MemDB[("In-Memory MongoDB\n(mongodb-memory-server)")]
+    Client["React in the browser"] -->|"/api via Vite in development"| Server["Express application"]
+    Server --> Service["Issue service and Mongoose"]
+    Service --> DB[("MongoDB issues")]
+    Tests["Supertest"] --> TestApp["Express test instance"]
+    TestApp --> TestDB[("Disposable MongoDB")]
 ```
 
 ### Architectural Principles
@@ -25,7 +25,7 @@ flowchart LR
 
 | Layer | Choice | Why |
 |---|---|---|
-| Runtime | Node.js (LTS / installed runtime, ESM) | Mandatory stack; native `--watch` and `--test` runner remove extra tools. |
+| Runtime | Node.js (ES modules) | Mandatory stack; native `--watch` and `--test` runner remove extra tools. |
 | Backend Framework | `express` | Mandatory stack; minimal, standard routing and middleware model. |
 | Database & ODM | MongoDB + `mongoose` | Mandatory stack; schema validation, timestamps, indexes, aggregation. |
 | Env & CORS | `dotenv`, `cors` | Standard config loading and explicit dev/prod origin handling. |
@@ -33,83 +33,23 @@ flowchart LR
 | Frontend Framework | `react`, `react-dom` (via `vite`) | Mandatory stack; fast dev server with `/api` proxy and simple builds. |
 | Styling | Plain CSS with custom properties | Zero CSS framework bloat; clean responsive Grid/Flexbox and theme tokens. |
 | HTTP Client | Native browser `fetch` | No need for `axios` for a small REST surface. |
-| API Testing | `node:test`, `supertest`, `mongodb-memory-server` | Native runner + standard HTTP assertions + isolated DB per test run. |
+| API Testing | `node:test`, `supertest`, `mongodb-memory-server-core` | Native runner + standard HTTP assertions + isolated DB per test run. |
 
 ---
 
-## 3. Repository & Folder Structure
+## 3. Repository and responsibilities
 
-```text
-DevTrack/
-├── package.json                     # Convenience scripts for dev, build, test, seed
-├── .gitignore                       # Excludes node_modules, .env, dist
-├── README.md                        # Setup, env vars, scripts, API summary
-├── docs/
-│   ├── requirements.md
-│   ├── architecture.md
-│   ├── implementation-plan.md
-│   └── test-plan.md
-├── server/
-│   ├── package.json
-│   ├── .env.example                 # MONGODB_URI, PORT, CLIENT_ORIGIN, NODE_ENV
-│   ├── src/
-│   │   ├── app.js                   # Express app factory (middleware + routes + errors)
-│   │   ├── server.js                # Entry point: connect DB & listen on PORT
-│   │   ├── config/
-│   │   │   ├── env.js               # Environment config with safe defaults
-│   │   │   └── db.js                # Mongoose connect/disconnect helpers
-│   │   ├── constants/
-│   │   │   └── issueConstants.js    # Enums, defaults, allowed sort fields
-│   │   ├── models/
-│   │   │   └── Issue.js             # Mongoose schema, indexes, toJSON transform
-│   │   ├── validators/
-│   │   │   └── issueValidator.js    # Create, update, and query validation
-│   │   ├── services/
-│   │   │   └── issueService.js      # Queries, priority sort pipeline, stats aggregation
-│   │   ├── controllers/
-│   │   │   └── issueController.js   # Translates HTTP req/res to service calls
-│   │   ├── routes/
-│   │   │   ├── healthRoutes.js      # GET /api/health
-│   │   │   └── issueRoutes.js       # /api/issues CRUD + /stats
-│   │   ├── middleware/
-│   │   │   ├── validateObjectId.js  # Validates :id param before hitting DB
-│   │   │   └── errorHandler.js      # 404 + centralized error formatter
-│   │   ├── utils/
-│   │   │   ├── AppError.js          # Operational error class (statusCode, code, details)
-│   │   │   └── regex.js             # Escapes user input for MongoDB $regex
-│   │   └── scripts/
-│   │       └── seed.js              # Sample issue loader for manual testing/demo
-│   └── tests/
-│       └── issues.api.test.js       # Automated REST API integration tests
-└── client/
-    ├── package.json
-    ├── index.html
-    ├── vite.config.js               # Proxies /api -> http://localhost:5000
-    └── src/
-        ├── main.jsx
-        ├── App.jsx                  # Shell, view switcher, state orchestration, modals
-        ├── constants/
-        │   └── issueConstants.js    # Display labels, enum options, Kanban columns
-        ├── api/
-        │   └── issuesApi.js         # fetch wrapper + normalized API errors
-        ├── components/
-        │   ├── Layout.jsx           # Top header, view tabs, New Issue button
-        │   ├── FilterBar.jsx        # Debounced search, filters, sort controls
-        │   ├── DashboardView.jsx    # KPI cards + distribution progress bars
-        │   ├── KanbanBoard.jsx      # 4-column board (drag-and-drop + mobile select)
-        │   ├── IssueCard.jsx        # Card displayed inside a Kanban column
-        │   ├── IssueListView.jsx    # Responsive table (desktop) / cards (mobile)
-        │   ├── IssueFormModal.jsx   # Create & Edit form modal with field errors
-        │   ├── IssueDetailModal.jsx # Full issue view with quick actions
-        │   ├── ConfirmDialog.jsx    # Delete confirmation modal
-        │   ├── StatusBadge.jsx      # Category / priority / status badge
-        │   └── EmptyState.jsx       # Reusable empty & error state display
-        └── styles/
-            ├── tokens.css           # Colors, spacing, typography, shadows, radii
-            └── app.css              # Layout, components, responsive media queries
-```
+The [README](../README.md) lists the project layout, environment templates and commands. The root package delegates to the two packages with lockfiles.
 
----
+| Entry point | Responsibility |
+|---|---|
+| [Server startup](../server/src/server.js) | Connect to MongoDB before listening. Close the HTTP server and disconnect on shutdown. |
+| [App factory](../server/src/app.js) | Configure CORS and JSON parsing, mount routes and format errors. |
+| [Issue router](../server/src/routes/issueRoutes.js) | Register collection, statistics and ID routes. Check IDs before dispatch. |
+| [Controller](../server/src/controllers/issueController.js) and [validators](../server/src/validators/issueValidator.js) | Check input, normalize fields, map missing issues to 404 and serialize results. |
+| [Service](../server/src/services/issueService.js) and [model](../server/src/models/Issue.js) | Query and mutate issues, compute metrics and enforce schema rules. |
+| [React app](../client/src/App.jsx) | Select the active view and coordinate the create, detail, edit and delete dialogs. |
+| [Workspace hook](../client/src/hooks/useIssuesWorkspace.js) and [API client](../client/src/api/issuesApi.js) | Share issue data, perform HTTP requests and track request state. |
 
 ## 4. Database Schema
 
@@ -154,7 +94,7 @@ DevTrack/
 ```
 
 ### Indexes
-- `{ status: 1, priority: 1 }` — accelerates common filter combinations and dashboard queries.
+- `{ status: 1, priority: 1 }` — supports status and combined status/priority queries. The dashboard aggregation covers the whole collection.
 - `{ category: 1 }` — speeds up category filtering.
 - `{ createdAt: -1 }` — supports the default newest-first sort efficiently.
 
@@ -162,8 +102,7 @@ DevTrack/
 
 ## 5. API Contracts
 
-**Base Path**: `/api`  
-**Content-Type**: `application/json`
+Requests use the `/api` prefix and JSON bodies. The examples below illustrate the contract.
 
 ### 5.1 Endpoint Summary
 
@@ -238,7 +177,7 @@ Response (`200 OK`):
 ```
 
 #### `GET /api/issues/stats`
-Computed with a single MongoDB `$facet` aggregation pipeline so every breakdown always returns all keys initialized to `0`.
+A single MongoDB `$facet` aggregation counts the entire workspace. The service fills absent categories, priorities and statuses with zero. Completion is the rounded percentage of done issues, or zero for an empty collection. Open critical excludes done issues.
 
 Response (`200 OK`):
 ```json
@@ -284,7 +223,7 @@ Request body:
   "status": "todo"
 }
 ```
-- Only allowlisted fields (`title`, `description`, `category`, `priority`, `status`) are accepted; unexpected fields are rejected or explicitly ignored (we will **reject unknown fields** with `400 VALIDATION_ERROR` so typos fail loudly—especially helpful for API tests).
+- Only `title` is required on creation. The API accepts `description`, `category`, `priority` and `status` and rejects unknown fields with `400 VALIDATION_ERROR`.
 - `201 Created`: `{ "data": <Issue> }`
 - `400 Bad Request`: `VALIDATION_ERROR` with field-level `details`.
 
@@ -303,7 +242,7 @@ Request body: one or more allowlisted fields (`title`, `description`, `category`
 
 ### 5.3 Centralized Error Format
 
-All `4xx` and `5xx` responses share one consistent structure:
+Request errors use the following structure. The health endpoint reports degraded service using its own status payload.
 
 ```json
 {
@@ -326,6 +265,7 @@ All `4xx` and `5xx` responses share one consistent structure:
 | `INVALID_JSON` | `400` | Malformed JSON body (`SyntaxError` from `express.json()`) |
 | `INVALID_ID` | `400` | Non-ObjectId `:id` parameter or Mongoose `CastError` |
 | `NOT_FOUND` | `404` | Issue ID does not exist, or unmatched `/api/*` route |
+| `CONFLICT` | `409` | Duplicate key reported by MongoDB |
 | `INTERNAL_ERROR` | `500` | Unhandled exception (details suppressed when `NODE_ENV=production`) |
 
 ---
@@ -338,23 +278,26 @@ No router dependency is required for three tightly coupled views sharing the sam
 - `board` — 4-column Kanban board backed by `GET /api/issues` with active search/filters/sort.
 - `list` — Responsive issue table/card list backed by the same filtered `GET /api/issues` query.
 
-### Data Flow
-- `App.jsx` owns:
-  - `issues` (current filtered list for Board & List)
-  - `stats` (live summary metrics for Dashboard)
-  - `filters` (`{ search, status, category, priority, sortBy, order }`)
-  - loading/error state + toast notification banner
-  - modal state (`create`, `edit`, `detail`, `deleteConfirm`)
-- After any successful mutation (`POST`, `PATCH`, `DELETE`), the UI updates state and re-fetches `stats` (and `issues` if filters could affect visibility, e.g., when a status filter is active during a Kanban move).
-- On Kanban move failure, the UI rolls back the optimistic column move and shows a clear error banner.
+### Data flow
 
-### Responsive Breakpoints
-- **Desktop (`>= 1024px`)**: 4-column Kanban grid; full tabular Issue List; 4-column KPI row.
-- **Tablet (`640px – 1023px`)**: 2-column Kanban grid (2x2) or horizontally scrollable columns; compact table; 2-column KPI grid.
-- **Mobile (`< 640px`)**: Single-column stacked Kanban sections (each card has a status `<select>`); Issue List renders stacked cards; 1–2 column KPI grid; full-width filter controls and modals.
+- `App.jsx` holds navigation and modal state. Issue details come from the loaded list. A separate GET by ID is available to API consumers.
+- `useIssuesWorkspace` loads health, issue results and statistics. Search waits 300 ms after typing. The list and board share filters and sort order. The dashboard preview uses up to five results from this same query, while its totals cover the entire workspace.
+- After each successful mutation, the hook reloads the issue query and statistics. A status change updates the local list immediately. If the update fails, the hook restores the previous list and shows an error toast.
+- The client uses `/api` by default. Both example files select port 5001 for the backend. The server and Vite proxy fall back to 5000 without port overrides. A production build needs its own API routing.
+
+### Responsive breakpoints
+
+| Viewport width | Board columns | Issue list | Metric cards per row |
+|---|---:|---|---:|
+| Above 1120 px | 4 | Table | 4 |
+| 901–1120 px | 2 | Table | 4 |
+| 641–900 px | 2 | Two columns of cards | 2 |
+| Up to 640 px | 1 | Stacked cards | 1 |
+
+The [stylesheet](../client/src/styles/app.css) replaces sidebar navigation with the mobile navigation bar at 900 px and below.
 
 ### Security & Defensive Practices
-- Escape special regex characters in `search` before constructing MongoDB `$regex` to prevent errors and ReDoS.
+- Escape special regex characters in `search` before constructing MongoDB `$regex` to match literal text. The validator limits search input to 100 characters.
 - Set `express.json({ limit: "100kb" })` to cap request body size.
 - Configure `cors` with `CLIENT_ORIGIN` from environment (defaulting to `http://localhost:5173` in development).
 - Keep `.env` untracked and commit `.env.example` with placeholders only.

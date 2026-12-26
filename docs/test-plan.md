@@ -2,12 +2,11 @@
 
 ## 1. Testing Strategy
 
-DevTrack uses a pragmatic, two-layer testing strategy appropriate for a focused MERN internship assessment—delivering high confidence without heavy E2E browser frameworks or fragile mocking:
+DevTrack uses three layers of verification.
 
-1. **Automated API Integration Tests** (`server/tests/issues.api.test.js`)
-   - **Tools**: Node built-in test runner (`node:test`), `node:assert/strict`, `supertest`, and `mongodb-memory-server` (with `TEST_MONGODB_URI` fallback).
-   - **Approach**: Spin up the real Express app (`src/app.js`) against a clean, isolated MongoDB instance. Reset the `issues` collection between tests so every test is deterministic and independent.
-   - **Coverage**: Full REST contract, MongoDB persistence, validation rules, error envelope, search/filter/sort logic (including non-alphabetical priority sorting and escaped regex), and dashboard statistics aggregation.
+1. **Automated API and validation tests** (`server/tests/`)
+   - Node's test runner covers validation, error handling and HTTP boundaries. Supertest exercises the Express app against a disposable MongoDB instance in `issues.api.test.js`.
+   - Some tests cover several matrix cases. See [executed results](test-results.md) for observed outcomes.
 2. **Build & Runtime Smoke Checks**
    - `npm run build` in `client/` verifies bundling and catches import/syntax issues.
    - Clean server startup check and `GET /api/health` confirm env loading and database connectivity.
@@ -18,13 +17,12 @@ DevTrack uses a pragmatic, two-layer testing strategy appropriate for a focused 
 
 ## 2. Test Environment Setup
 
-| Mode | Database | Command (planned) |
+| Mode | Database | Command from project root |
 |---|---|---|
-| Automated API tests (default) | Isolated in-memory MongoDB (`mongodb-memory-server`) | `npm test` (runs in `server/`) |
-| Automated API tests (offline fallback) | Dedicated test DB via `TEST_MONGODB_URI` | `TEST_MONGODB_URI=mongodb://127.0.0.1:27017/devtrack_test npm test` |
-| Manual UI verification | Local MongoDB or Atlas (`server/.env`) with optional seed data | `npm run seed` then `npm run dev` |
+| Automated tests | Temporary MongoDB 8.0.12 started by the suite | `npm test` |
+| Manual UI verification | Configured development database | Run `npm run dev:server` and `npm run dev:client` in separate terminals |
 
-> **Isolation Rule**: Automated tests must **never** connect to the development `MONGODB_URI` database. The test suite only uses `mongodb-memory-server` or an explicit `TEST_MONGODB_URI`.
+The first run downloads and caches the MongoDB binary unless a compatible binary is supplied via `MONGOMS_SYSTEM_BINARY`. Each Supertest case uses a fresh database on the temporary server. No application database URI is required. If startup fails, the suite fails.
 
 ---
 
@@ -51,7 +49,7 @@ DevTrack uses a pragmatic, two-layer testing strategy appropriate for a focused 
 | ID | Test Case | Expected Result |
 |---|---|---|
 | API-10 | List issues on empty database | `200`, `{ data: [], meta: { total: 0 } }` |
-| API-11 | List returns seeded issues sorted by `createdAt` desc by default | `200`, correct count and descending timestamp order |
+| API-11 | List returns issues created by the test sorted by `createdAt` desc by default | `200`, correct count and descending timestamp order |
 | API-12 | `GET /api/issues/:id` with valid existing ID | `200`, exact matching issue |
 | API-13 | `GET /api/issues/:id` with valid non-existent ObjectId | `404`, `NOT_FOUND` |
 | API-14 | `GET /api/issues/:id` with malformed ID (e.g., `abc123`) | `400`, `INVALID_ID` |
@@ -90,7 +88,7 @@ DevTrack uses a pragmatic, two-layer testing strategy appropriate for a focused 
 | ID | Test Case | Expected Result |
 |---|---|---|
 | API-33 | Stats on empty database | `200`, `total: 0`, `completionRate: 0`, `openCritical: 0`, all breakdown keys `0` |
-| API-34 | Stats after creating mix of bugs/features/tasks across all statuses & priorities | `200`, exact totals, breakdown sums equal `total`, `completionRate` rounded accurately, `openCritical` excludes `done` critical issues |
+| API-34 | Stats after creating bugs, features and tasks and moving a critical issue to Done | `200`, exact totals, breakdown sums equal `total`, `completionRate` rounded accurately, `openCritical` excludes `done` critical issues |
 | API-35 | Route order check (`stats` is not treated as `:id`) | `200`, never returns `400 INVALID_ID` |
 
 ### 3.8 Unmatched Routes
@@ -102,7 +100,7 @@ DevTrack uses a pragmatic, two-layer testing strategy appropriate for a focused 
 
 ## 4. Manual End-to-End Workflow Verification Checklist
 
-Execute after Milestone 5 with a real browser and MongoDB connected:
+Use this repeatable checklist with an isolated demo database. The boxes are blank for the next reviewer. See [test results](test-results.md) for completed automated and browser checks.
 
 - [ ] **Empty State**: With an empty DB, Dashboard shows `0` across KPIs and `0%` completion (no `NaN`); List and Kanban show helpful empty states.
 - [ ] **Create Flow & Validation**:
@@ -140,7 +138,7 @@ Execute after Milestone 5 with a real browser and MongoDB connected:
 
 ## 6. Exit Criteria
 
-- All 36 automated API test cases pass with exit code `0`.
+- The automated suite exits with code `0` and no skipped tests. The 36 scenario IDs above group API behaviors and are separate from the Node test runner’s test count.
 - Production client build (`npm run build`) completes with zero errors.
 - Manual workflow verification checklist completed with zero open Critical or Major defects.
 - Browser DevTools Console shows zero uncaught errors during normal workflows.

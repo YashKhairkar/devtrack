@@ -1,5 +1,7 @@
 # DevTrack — Requirements Specification
 
+This document defines the target behavior. See [test results](test-results.md) for the checks actually run.
+
 ## 1. Problem Statement
 
 Software developers and small engineering teams routinely juggle three distinct types of work: **bugs** (defects to fix), **feature requests** (new capabilities to build), and **development tasks** (maintenance, refactors, documentation, and chores). When these items are scattered across sticky notes, chat threads, or ad-hoc spreadsheets, work gets duplicated, critical bugs lose visibility, and progress becomes hard to assess.
@@ -12,7 +14,7 @@ Software developers and small engineering teams routinely juggle three distinct 
 
 1. Provide a complete, reliable **CRUD workflow** for bugs, feature requests, and development tasks.
 2. Enable clear tracking of issue **status**, **category**, and **priority** through both a **list view** and an interactive **Kanban board**.
-3. Surface real-time **dashboard statistics** so progress and high-priority risk are visible at a glance.
+3. Refresh **dashboard statistics** on initial load and after successful mutations so progress and high-priority risk are visible at a glance.
 4. Support fast issue discovery via **keyword search**, **multi-facet filtering**, and **flexible sorting** executed server-side against MongoDB.
 5. Enforce strict **input validation** and **centralized error handling** across both the API and the UI.
 6. Deliver a **responsive, accessible interface** that works cleanly on desktop, tablet, and mobile viewports.
@@ -99,7 +101,7 @@ To prevent scope creep and keep the solution maintainable for the assessment tim
 - The Board view displays four columns in order: **To Do**, **In Progress**, **In Review**, and **Done**, each showing its item count.
 - Dragging a card onto another column triggers `PATCH /api/issues/:id` with the new `status`.
 - Each card also includes an accessible status `<select>` control so users on touchscreens or keyboards can move issues without drag-and-drop.
-- If the API call fails, the card reverts to its previous column and an inline error message is displayed.
+- If the API call fails, the card reverts to its previous column and an error toast is displayed.
 - Empty columns display a subtle placeholder drop target.
 
 ### US-06: Browse Issues in a List View
@@ -126,7 +128,7 @@ To prevent scope creep and keep the solution maintainable for the assessment tim
 **Acceptance Criteria**
 - Dropdown filters are provided for `category`, `priority`, and `status` (plus an **All** option for each).
 - Filters combine with logical `AND` and compose seamlessly with `search` and sorting.
-- A **Clear filters** control resets search and all active filters to defaults when any filter is active.
+- A **Clear filters** control resets search, category, priority and status while retaining the selected sort order.
 - Filters work consistently in both Issue List and Kanban Board views.
 
 ### US-09: Sort Issues

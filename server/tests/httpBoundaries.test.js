@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { createApp } from "../src/app.js";
+import { env } from "../src/config/env.js";
 
 describe("HTTP boundary validation (no database required)", () => {
   let server;
@@ -93,11 +94,11 @@ describe("HTTP boundary validation (no database required)", () => {
 
   it("sets CORS header for configured client origin", async () => {
     const res = await fetch(`${baseUrl}/api/health`, {
-      headers: { Origin: "http://localhost:5173" },
+      headers: { Origin: env.clientOrigin },
     });
     assert.equal(
       res.headers.get("access-control-allow-origin"),
-      "http://localhost:5173"
+      env.clientOrigin
     );
   });
 
